@@ -2,12 +2,13 @@ from __future__ import annotations
 import groq
 import instructor
 from code_eval_harness.agents.schemas import Answer, KeepRateScore
+from code_eval_harness.agents.qa import _groq_call_with_backoff
 from code_eval_harness.config import GROQ_API_KEY, LLM_MODEL
 
 
 def _client():
     gc = groq.Groq(api_key=GROQ_API_KEY)
-    return instructor.from_groq(gc, mode=instructor.Mode.JSON)
+    return instructor.from_groq(gc, mode=instructor.Mode.TOOLS)
 
 
 def grade(answer: Answer, question: str) -> KeepRateScore:
@@ -26,10 +27,12 @@ Citations:
 {citations_text}
 Reasoning: {answer.reasoning}"""
 
-    return client.chat.completions.create(
-        model=LLM_MODEL,
-        response_model=KeepRateScore,
-        messages=[{"role": "user", "content": prompt}],
-        max_retries=1,
-        temperature=0,
-    )
+    def _call():
+        return client.chat.completions.create(
+            model=LLM_MODEL,
+            response_model=KeepRateScore,
+            messages=[{"role": "user", "content": prompt}],
+            max_retries=1,
+            temperature=0,
+        )
+    return _groq_call_with_backoff(_call)

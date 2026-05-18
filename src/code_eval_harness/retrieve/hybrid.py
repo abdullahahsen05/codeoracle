@@ -29,3 +29,9 @@ def search(query: str, repo: str, top_k: int = 10) -> list[Chunk]:
 
     ranked_keys = sorted(scores, key=lambda k: scores[k], reverse=True)
     return [chunk_map[k] for k in ranked_keys[:top_k]]
+
+
+def search_with_graph(query: str, repo: str, top_k: int = 10) -> list[Chunk]:
+    from code_eval_harness.retrieve.symbol_graph import rerank_with_graph
+    candidates = search(query, repo, top_k=20)
+    return rerank_with_graph(candidates, query, repo, top_k=top_k)

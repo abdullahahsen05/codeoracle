@@ -16,7 +16,8 @@ def main():
 @main.command()
 @click.option("--repo", required=True, help="GitHub repo in owner/repo format")
 @click.option("--skip-dense", is_flag=True, default=False, help="Skip dense (Qdrant) indexing")
-def ingest(repo: str, skip_dense: bool):
+@click.option("--build-graph", is_flag=True, default=False, help="Build symbol call graph for hybrid_graph mode")
+def ingest(repo: str, skip_dense: bool, build_graph: bool):
     """Clone and index a GitHub repository."""
     from code_eval_harness.ingest.cloner import clone_repo
     from code_eval_harness.ingest.indexer import build_index
@@ -35,13 +36,19 @@ def ingest(repo: str, skip_dense: bool):
         index_chunks(repo, chunks)
         console.print(f"[green]{len(chunks)} chunks embedded (dense)[/green]")
 
+    if build_graph:
+        console.print("[bold]Building symbol call graph...[/bold]")
+        from code_eval_harness.retrieve.symbol_graph import build_graph as _build_graph
+        g = _build_graph(repo, repo_root)
+        console.print(f"[green]{g.number_of_nodes()} symbols, {g.number_of_edges()} edges[/green]")
+
     console.print(f"[bold green]Ingest complete for {repo}[/bold green]")
 
 
 @main.command()
 @click.argument("query")
 @click.option("--repo", required=True, help="GitHub repo in owner/repo format")
-@click.option("--mode", default="hybrid", type=click.Choice(["bm25", "dense", "hybrid"]), show_default=True)
+@click.option("--mode", default="hybrid", type=click.Choice(["bm25", "dense", "hybrid", "hybrid_graph"]), show_default=True)
 @click.option("--top-k", default=5, show_default=True)
 def search(query: str, repo: str, mode: str, top_k: int):
     """Search chunks in an indexed repository."""
@@ -51,6 +58,9 @@ def search(query: str, repo: str, mode: str, top_k: int):
     elif mode == "dense":
         from code_eval_harness.retrieve.dense import search as dense_search
         results = dense_search(query, repo, top_k=top_k)
+    elif mode == "hybrid_graph":
+        from code_eval_harness.retrieve.hybrid import search_with_graph
+        results = search_with_graph(query, repo, top_k=top_k)
     else:
         from code_eval_harness.retrieve.hybrid import search as hybrid_search
         results = hybrid_search(query, repo, top_k=top_k)
@@ -108,9 +118,10 @@ def eval():
 
 @eval.command("run")
 @click.option("--dataset", required=True, help="Path to golden_dataset.jsonl")
-@click.option("--mode", default="hybrid", type=click.Choice(["bm25", "hybrid"]), show_default=True)
+@click.option("--mode", default="hybrid", type=click.Choice(["bm25", "dense", "hybrid", "hybrid_graph"]), show_default=True)
+@click.option("--model", default=None, help="Override LLM model (e.g. llama-3.1-8b-instant)")
 @click.option("--output", default=None, help="Output snapshot path (auto-generated if not set)")
-def eval_run(dataset: str, mode: str, output: str | None):
+def eval_run(dataset: str, mode: str, model: str | None, output: str | None):
     """Run full eval against the golden dataset."""
     from code_eval_harness.eval.dataset import load_dataset
     from code_eval_harness.eval.runner import run_eval
@@ -119,7 +130,7 @@ def eval_run(dataset: str, mode: str, output: str | None):
 
     entries = load_dataset(dataset)
     console.print(f"[bold]Running eval on {len(entries)} entries (mode={mode})...[/bold]")
-    results = run_eval(entries, mode=mode)
+    results = run_eval(entries, mode=mode, model=model)
 
     snap_path = save_snapshot(results)
     console.print(f"[green]Snapshot saved to {snap_path}[/green]")

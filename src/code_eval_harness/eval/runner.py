@@ -7,18 +7,24 @@ from code_eval_harness.eval.graders import deterministic, model_graded, keep_rat
 from code_eval_harness.retrieve import hybrid as hybrid_mod
 
 
-def run_eval(entries: list[GoldenEntry], mode: str = "hybrid") -> list[EvalResult]:
+def run_eval(entries: list[GoldenEntry], mode: str = "hybrid", model: str | None = None) -> list[EvalResult]:
     results = []
     for entry in track(entries, description="Running eval"):
         t0 = time.time()
         try:
-            if mode in ("hybrid", "hybrid_graph"):
+            if mode == "hybrid_graph":
+                chunks = hybrid_mod.search_with_graph(entry.question, entry.repo, top_k=10)
+            elif mode == "hybrid":
                 chunks = hybrid_mod.search(entry.question, entry.repo, top_k=10)
+            elif mode == "dense":
+                from code_eval_harness.retrieve import dense as dense_mod
+                chunks = dense_mod.search(entry.question, entry.repo, top_k=10)
             else:
                 from code_eval_harness.retrieve import bm25 as bm25_mod
                 chunks = bm25_mod.search(entry.question, entry.repo, top_k=10)
 
-            answer, token_count = qa.ask(entry.question, chunks)
+            from code_eval_harness.config import LLM_MODEL
+            answer, token_count = qa.ask(entry.question, chunks, model=model or LLM_MODEL)
             latency_ms = int((time.time() - t0) * 1000)
 
             det = deterministic.grade(answer, entry)

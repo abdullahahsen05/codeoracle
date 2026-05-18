@@ -1,6 +1,7 @@
 from __future__ import annotations
 import groq
 import instructor
+from code_eval_harness.agents.qa import _groq_call_with_backoff
 from pydantic import BaseModel, Field, ConfigDict
 from code_eval_harness.agents.schemas import Answer, ModelGradedScore
 from code_eval_harness.ingest.chunker import Chunk
@@ -9,7 +10,7 @@ from code_eval_harness.config import GROQ_API_KEY, LLM_MODEL
 
 def _client():
     gc = groq.Groq(api_key=GROQ_API_KEY)
-    return instructor.from_groq(gc, mode=instructor.Mode.JSON)
+    return instructor.from_groq(gc, mode=instructor.Mode.TOOLS)
 
 
 class _SingleScore(BaseModel):
@@ -19,13 +20,15 @@ class _SingleScore(BaseModel):
 
 
 def _score_one(client, prompt: str) -> _SingleScore:
-    return client.chat.completions.create(
-        model=LLM_MODEL,
-        response_model=_SingleScore,
-        messages=[{"role": "user", "content": prompt}],
-        max_retries=1,
-        temperature=0,
-    )
+    def _call():
+        return client.chat.completions.create(
+            model=LLM_MODEL,
+            response_model=_SingleScore,
+            messages=[{"role": "user", "content": prompt}],
+            max_retries=1,
+            temperature=0,
+        )
+    return _groq_call_with_backoff(_call)
 
 
 def grade(answer: Answer, chunks: list[Chunk], question: str, entry_summary: str) -> ModelGradedScore:
