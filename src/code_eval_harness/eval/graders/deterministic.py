@@ -30,6 +30,8 @@ def grade(answer: Answer, entry: GoldenEntry) -> DeterministicScore:
     ref_files = set(entry.reference_files)
     file_overlap = _jaccard(pred_files, ref_files)
 
+    # Filter pred ranges to only files that appear in reference (avoids inflating denominator
+    # with citations to irrelevant files), then compare against all reference ranges
     matching_files = pred_files & ref_files
     pred_ranges = [(c.line_start, c.line_end) for c in answer.code_citations if c.file_path in matching_files]
     line_overlap = _iou_lines(pred_ranges, entry.reference_line_ranges)

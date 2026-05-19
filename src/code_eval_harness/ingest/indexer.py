@@ -27,10 +27,32 @@ def _tokenize(text: str) -> list[str]:
     return re.findall(r"[a-z0-9_]+", text.lower())
 
 
+_CODE_GLOBS = ["*.py", "*.js", "*.ts", "*.jsx", "*.tsx", "*.java", "*.go", "*.rs", "*.rb", "*.cpp", "*.c", "*.cs"]
+
+
+def _find_source_files(repo_root: Path) -> list[Path]:
+    files = []
+    for pattern in _CODE_GLOBS:
+        files.extend(repo_root.rglob(pattern))
+    # Deduplicate and exclude node_modules / .git / __pycache__
+    seen = set()
+    result = []
+    for f in files:
+        parts = set(f.parts)
+        if parts & {"node_modules", ".git", "__pycache__", ".venv", "venv"}:
+            continue
+        if f not in seen:
+            seen.add(f)
+            result.append(f)
+    return result
+
+
 def build_index(repo: str, repo_root: Path) -> list[Chunk]:
-    py_files = list(repo_root.rglob("*.py"))
+    source_files = _find_source_files(repo_root)
+    if not source_files:
+        raise ValueError(f"No supported source files found in {repo_root}. Supported: {', '.join(_CODE_GLOBS)}")
     all_chunks: list[Chunk] = []
-    for f in track(py_files, description="Chunking files"):
+    for f in track(source_files, description="Chunking files"):
         all_chunks.extend(chunk_file(f, repo_root))
 
     cp = chunks_path(repo)
@@ -38,6 +60,8 @@ def build_index(repo: str, repo_root: Path) -> list[Chunk]:
         for c in all_chunks:
             fh.write(json.dumps(c.__dict__) + "\n")
 
+    if not all_chunks:
+        raise ValueError(f"No code chunks produced for {repo}. The files may be empty or unsupported.")
     corpus = [_tokenize(c.text) for c in all_chunks]
     bm25 = BM25Okapi(corpus)
     with bm25_path(repo).open("wb") as fh:

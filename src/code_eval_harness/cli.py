@@ -153,5 +153,15 @@ def eval_diff(snap_a: str, snap_b: str, threshold: float):
     console.print(report)
 
 
+@main.command()
+@click.option("--host", default="127.0.0.1", show_default=True)
+@click.option("--port", default=8000, show_default=True)
+def serve(host: str, port: int):
+    """Start the Q&A web server."""
+    import uvicorn
+    console.print(f"[bold green]Starting server at http://{host}:{port}[/bold green]")
+    uvicorn.run("code_eval_harness.api.main:app", host=host, port=port, reload=False)
+
+
 if __name__ == "__main__":
     main()

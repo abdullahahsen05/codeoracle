@@ -51,7 +51,7 @@ def render_regression_report(diffs: list[MetricDiff], snap_a: str, snap_b: str) 
     lines = [
         f"## Regression Report\n",
         f"**A:** {snap_a}  **B:** {snap_b}\n",
-        f"**Changed metrics (threshold ≥ 0.1):** {len(diffs)}\n",
+        f"**Changed metrics (threshold >= 0.1):** {len(diffs)}\n",
     ]
     if not diffs:
         lines.append("No significant regressions detected.")
@@ -59,6 +59,6 @@ def render_regression_report(diffs: list[MetricDiff], snap_a: str, snap_b: str) 
     lines.append("| Entry | Metric | Old | New | Delta |")
     lines.append("|---|---|---|---|---|")
     for d in sorted(diffs, key=lambda x: x.delta):
-        arrow = "⬆" if d.delta > 0 else "⬇"
+        arrow = "^" if d.delta > 0 else "v"
         lines.append(f"| {d.entry_id} | {d.metric} | {d.old_val:.3f} | {d.new_val:.3f} | {d.delta:+.3f} {arrow} |")
     return "\n".join(lines)

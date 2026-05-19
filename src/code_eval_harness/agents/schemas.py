@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Literal
 
 
@@ -6,14 +6,19 @@ class Citation(BaseModel):
     file_path: str = Field(..., description="Repo-relative path")
     line_start: int
     line_end: int
-    snippet: str = Field(..., max_length=500, description="Verbatim code excerpt")
+    snippet: str = Field(..., description="Verbatim code excerpt")
+
+    @field_validator("snippet")
+    @classmethod
+    def truncate_snippet(cls, v: str) -> str:
+        return v[:500]
 
 
 class Answer(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     claim: str = Field(..., description="The direct answer to the user's question")
-    code_citations: list[Citation] = Field(default_factory=list, min_length=1)
+    code_citations: list[Citation] = Field(default_factory=list)
     confidence: Literal["low", "medium", "high"]
     reasoning: str = Field(..., description="2-3 sentence explanation of how citations support the claim")
 
